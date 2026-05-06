@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SSE Notifications Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; max-width: 1200px; margin: 0 auto; }
+        #status { padding: 10px; margin: 10px 0; border-radius: 5px; font-weight: bold; }
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+        .notification { padding: 15px; margin: 10px 0; border: 1px solid #ddd; border-radius: 5px; background: #f9f9f9; }
+        .notification strong { color: #333; display: block; margin-bottom: 5px; }
+        .notification p { margin: 5px 0; color: #555; }
+        .notification small { color: #666; font-size: 0.9em; }
+        input { width: 100%; max-width: 600px; padding: 8px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #eee; border-radius: 5px; }
+        .log { background: #f8f9fa; padding: 10px; margin: 10px 0; border-radius: 4px; font-family: monospace; font-size: 0.9em; max-height: 200px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <h1>🔔 SSE Notifications Test</h1>
+    
+    <div class="section">
+        <h2>Configuration</h2>
+        <div>
+            <label><strong>API Base URL:</strong></label><br>
+            <input type="text" id="apiUrl" value="http://localhost:8000" />
+        </div>
+        
+        <div>
+            <label><strong>JWT Token:</strong></label><br>
+            <input type="text" id="token" placeholder="Enter your JWT token (from login)" />
+        </div>
+        
+        <div>
+            <button onclick="connect()" id="connectBtn">Connect</button>
+            <button onclick="disconnect()" id="disconnectBtn" disabled>Disconnect</button>
+            <button onclick="testNotification()" id="testBtn" disabled>Trigger Test Notification</button>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>Connection Status</h2>
+        <div id="status" class="disconnected">❌ Disconnected</div>
+    </div>
+    
+    <div class="section">
+        <h2>Notifications (<span id="notificationCount">0</span>)</h2>
+        <div id="notifications"></div>
+    </div>
+
+    <div class="section">
+        <h2>Event Log</h2>
+        <button onclick="clearLog()">Clear Log</button>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script>
+        let eventSource = null;
+        let notificationCount = 0;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? 'red' : type === 'success' ? 'green' : 'black';
+            logDiv.innerHTML += `<div style="color: ${color}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        function updateStatus(text, connected) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = text;
+            statusDiv.className = connected ? 'connected' : 'disconnected';
+        }
+
+        function updateButtons(connected) {
+            document.getElementById('connectBtn').disabled = connected;
+            document.getElementById('disconnectBtn').disabled = !connected;
+            document.getElementById('testBtn').disabled = !connected;
+        }
+
+        function connect() {
+            const token = document.getElementById('token').value.trim();
+            const apiUrl = document.getElementById('apiUrl').value.trim();
+            
+            if (!token) {
+                alert('Please enter a JWT token');
+                log('Error: Token is required', 'error');
+                return;
+            }
+
+            if (!apiUrl) {
+                alert('Please enter API URL');
+                log('Error: API URL is required', 'error');
+                return;
+            }
+
+            disconnect(); // Close existing connection
+
+            const streamUrl = `${apiUrl}/api/v1/dashboard/notifications/stream?token=${token}`;
+            log(`Connecting to: ${streamUrl}`, 'info');
+            
+            eventSource = new EventSource(streamUrl);
+
+            const notificationsDiv = document.getElementById('notifications');
+
+            eventSource.onopen = () => {
+                updateStatus('✅ Connected', true);
+                updateButtons(true);
+                log('SSE connection opened', 'success');
+            };
+
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    log(`Received: ${JSON.stringify(data)}`, 'info');
+
+                    if (data.type === 'connected') {
+                        updateStatus(`✅ Connected to channel: ${data.channel}`, true);
+                        log(`Connected to channel: ${data.channel}`, 'success');
+                    } else if (data.type === 'notification') {
+                        const notification = data.data;
+                        const div = document.createElement('div');
+                        div.className = 'notification';
+                        div.innerHTML = `
+                            <strong>${notification.title}</strong>
+                            <p>${notification.message}</p>
+                            <small>
+                                Type: ${notification.notification_type} | 
+                                ID: ${notification.id} | 
+                                Created: ${new Date(notification.created_at).toLocaleString()}
+                            </small>
+                        `;
+                        notificationsDiv.insertBefore(div, notificationsDiv.firstChild);
+                        
+                        notificationCount++;
+                        document.getElementById('notificationCount').textContent = notificationCount;
+                        log(`Notification received: ${notification.title}`, 'success');
+                    }
+                } catch (err) {
+                    log(`Error parsing message: ${err.message}`, 'error');
+                    console.error('Error parsing message:', err);
+                }
+            };
+
+            eventSource.onerror = (error) => {
+                console.error('SSE Error:', error);
+                updateStatus('❌ Connection Error (will auto-reconnect)', false);
+                log('SSE connection error (will auto-reconnect)', 'error');
+            };
+        }
+
+        function disconnect() {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+                updateStatus('❌ Disconnected', false);
+                updateButtons(false);
+                log('SSE connection closed', 'info');
+            }
+        }
+
+        async function testNotification() {
+            const token = document.getElementById('token').value.trim();
+            const apiUrl = document.getElementById('apiUrl').value.trim();
+            
+            if (!token) {
+                alert('Please enter a token first');
+                return;
+            }
+
+            try {
+                log('Triggering test notification...', 'info');
+                
+                const url = `${apiUrl}/api/v1/system/notification-preferences/trigger-test`;
+                log(`Making POST request to: ${url}`, 'info');
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        title: 'Test Notification',
+                        message: 'This is a test notification from the frontend! ' + new Date().toLocaleTimeString()
+                    })
+                }).catch(error => {
+                    log(`Network/Fetch error: ${error.message}`, 'error');
+                    log(`Error type: ${error.name}`, 'error');
+                    console.error('Fetch error details:', error);
+                    console.error('Error name:', error.name);
+                    console.error('Error message:', error.message);
+                    console.error('Error stack:', error.stack);
+                    
+                    // Provide helpful error message
+                    if (error.message.includes('Failed to fetch') || error.name === 'TypeError') {
+                        const currentOrigin = window.location.origin;
+                        log(`Current origin: ${currentOrigin}`, 'error');
+                        if (currentOrigin === 'null' || currentOrigin.startsWith('file://')) {
+                            log('⚠️ CORS Issue: File opened from file:// protocol. Use: http://localhost:8000/api/v1/dashboard/sse-test', 'error');
+                        }
+                    }
+                    throw error;
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    log(`HTTP ${response.status}: ${errorText}`, 'error');
+                    throw new Error(`HTTP ${response.status}: ${errorText}`);
+                }
+
+                const result = await response.json();
+                log(`Test notification triggered: ${JSON.stringify(result)}`, 'success');
+                console.log('Test notification triggered:', result);
+                
+                // Show success message
+                const notification = result.notification;
+                if (notification) {
+                    alert(`✅ Test notification sent!\n\nTitle: ${notification.title}\nMessage: ${notification.message}\n\nCheck the notifications above.`);
+                }
+            } catch (error) {
+                const errorDetails = error.message || 'Unknown error';
+                const errorStack = error.stack || '';
+                log(`Error triggering test notification: ${errorDetails}`, 'error');
+                console.error('Error triggering test notification:', error);
+                console.error('Error stack:', errorStack);
+                
+                // Show detailed error
+                alert(`❌ Failed to trigger test notification:\n\nError: ${errorDetails}\n\nCheck browser console (F12) for more details.`);
+            }
+        }
+
+        // Auto-connect on page load if token is in URL
+        window.addEventListener('load', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token');
+            if (token) {
+                document.getElementById('token').value = token;
+                log('Token found in URL, ready to connect', 'info');
+            }
+            
+            // Also check for API URL in URL params
+            const apiUrl = urlParams.get('apiUrl');
+            if (apiUrl) {
+                document.getElementById('apiUrl').value = apiUrl;
+            }
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            disconnect();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+-- =============================================================================
+-- Use only tables you already have: create VIEWs so the dashboard works
+-- =============================================================================
+-- The dashboard expects certain table/view names and column names.
+-- You do NOT need new physical tables in most cases.
+--
+-- RUNNABLE SCRIPT (based on your scanned schema):
+--   psql "$DATABASE_URL" -f docs/scripts/create_aprima_views.sql
+--
+-- Or from project root with Docker:
+--   docker compose exec -T postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -f - < docs/scripts/create_aprima_views.sql
+-- (adjust user/db from your .env)
+-- =============================================================================
+
+-- 1. aprima_charge_analysis (REQUIRED)
+--    Create view from: aprima_visit_procedure + aprima_visit
+--    See: docs/scripts/create_aprima_views.sql
+
+-- 2. aprima_report_lists (OPTIONAL)
+--    Minimal metadata for Financial Summarization; same script creates an empty view.
+
+-- Required column names for aprima_charge_analysis (view must expose these):
+-- superbill_id, procedure_code, display_order,
+-- provider, payer_name, plan_name, patient_id, patient_name, patient_program,
+-- service_date_start, superbill_status_name, service_site,
+-- modifier, diagnosis_code, diagnosis_pointer, procedure_group, account_type,
+-- procedure_charge, posting_date,
+-- insurance_payment, patient_payment,
+-- insurance_adjustment, patient_adjustment,
+-- insurance_balance, patient_balance, total_balance,
+-- is_batch_closed
+-- =============================================================================

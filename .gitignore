@@ -1,0 +1,251 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environments
+**/.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.acuron-be
+myenv/
+
+
+# IDEs and Editors
+# JetBrains
+.idea/
+*.iml
+.idea_modules/
+.idea/*.xml
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+
+# Vim/Neovim
+.vim/
+*.swp
+*.swo
+*~
+.netrwhist
+
+# Emacs
+\\#*
+
+# Sublime Text
+*.sublime-*
+*.sublime-workspace
+
+# Windsurf
+.windsurf/
+
+# Testing and Coverage
+.coverage
+.coverage.*
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+coverage.xml
+*.cover
+.hypothesis/
+test-results/
+junit.xml
+xunit.xml
+.tox/
+.nox/
+
+# Security Scanning Reports
+bandit-report.json
+safety-report.json
+secrets-report.json
+ruff-report.json
+mypy-report.xml
+
+# Logs
+*.log
+*.log.*
+/logs/
+/var/log/
+log/
+debug.log
+error.log
+access.log
+
+# Database
+*.db
+*.sqlite3
+postgres_data/
+mysql_data/
+redis_data/
+.postgres/
+.mysql/
+.redis/
+
+# Cache and Temporary
+.cache/
+*.cache
+.ruff_cache/
+*.tmp
+*.temp
+*.backup
+*.bak
+*.old
+
+# OS-specific
+.DS_Store
+Thumbs.db
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+desktop.ini
+
+# Documentation
+.docs/
+.agent/
+site/
+docs/_build/
+docs/.doctrees/
+*.md.bak
+
+# Environment Variables
+**/.env
+**/.env.*
+!.env.example
+!.env.schema
+.env.local
+.env.*.local
+.env.production.local
+.env.development.local
+.env.test.local
+
+
+# Security and Secrets
+*.pem
+*.key
+*.crt
+*.cert
+*.p12
+*.pfx
+.env.vault
+vault/
+secrets/
+keys/
+private_keys/
+!keys/.gitkeep
+!secrets/.gitkeep
+jwt_*_key*
+*.priv
+*.pub
+.aws/
+.gcloud/
+credentials.json
+service-account-key.json
+~/.ssh/
+api_keys.txt
+tokens.txt
+.credentials
+*.jks
+*.keystore
+
+# Docker and Containers
+.dockerignore
+docker-compose.override.yml
+.docker/
+container_data/
+volumes/
+
+# Alembic and Migrations
+alembic.db
+migrations/__pycache__/
+# Exclude Aprima tables migration - tables already exist in server database
+app/infrastructure/db/migrations/versions/*aprema*.py
+app/infrastructure/db/migrations/versions/*56c720cc8a81*.py
+
+# Performance and Profiling
+*.prof
+*.pstats
+*.cProfile
+profile_output/
+perf/
+
+# Dependency Management
+poetry.lock
+uv.lock
+Pipfile.lock
+requirements-lock.txt
+.pip-cache/
+.pipdeptree.txt
+
+# Project-specific
+.uv/
+.uvw/
+postman/
+.ropeproject
+.gemini/
+
+# CI/CD
+.github/workflows/local_*
+.gitlab-ci.local.yml
+.gitlab-ci.override.yml
+ci_cache/
+
+# Local Development
+local_config.py
+local_settings.py
+*.sublime-project
+
+# Reports and Metrics
+reports/
+metrics/
+benchmarks/
+profiling/
+*.csv
+*.xlsx
+test-reports/
+coverage-reports/
+
+# Output Files
+output/
+results/
+artifacts/
+
+# Node (if applicable)
+node_modules/
+npm-debug.log
+yarn-error.log
+.npm
+.eslintcache
+
+# Miscellaneous
+.agignore
+.envrc
+.direnv/
+/data/

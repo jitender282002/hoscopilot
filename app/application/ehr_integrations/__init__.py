@@ -1,0 +1,1 @@
+"""EHR Integration application module."""

@@ -1,0 +1,1 @@
+"""Notification Events module bootstrap."""

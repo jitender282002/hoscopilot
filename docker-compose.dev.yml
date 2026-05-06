@@ -1,0 +1,113 @@
+# Define networks for better isolation
+networks:
+  acuron_network:
+    driver: bridge
+
+# Define volumes with proper permissions
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  qdrant_data:
+    driver: local
+
+services:
+  # PostgresSQL Database
+  postgres:
+    image: postgres:18-alpine
+    container_name: acuron_postgres_dev
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - acuron_network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:8-alpine
+    container_name: acuron_redis_dev
+    restart: unless-stopped
+    command: [
+      "redis-server",
+      "--maxmemory", "${REDIS_MAX_MEMORY:-256mb}",
+      "--maxmemory-policy", "${REDIS_MAXMEMORY_POLICY:-allkeys-lru}",
+      "--requirepass", "${REDIS_PASSWORD}"
+    ]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - acuron_network
+
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: acuron_qdrant_dev
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    environment:
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "http://localhost:6333/readyz" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - acuron_network
+
+  # FastAPI Application (for dev)
+  app:
+    build:
+      context: .
+      target: final
+    container_name: acuron_api_dev
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      - ENV=development
+      - DEBUG=true
+      - PYTHONPATH=/app
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/__pycache__
+      - /app/.pytest_cache
+    working_dir: /app
+    command: sh -c "chmod +x /app/app/core/security/check_and_start.sh && /app/app/core/security/check_and_start.sh"
+    networks:
+      - acuron_network

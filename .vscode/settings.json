@@ -1,0 +1,27 @@
+{
+  "kiroAgent.configureMCP": "Disabled",
+  "docker.environment": {
+    "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}"
+  },
+  "python.analysis.extraPaths": [
+    "./app"
+  ],
+  "python.formatting.provider": "black",
+  "python.testing.pytestArgs": [
+    "tests"
+  ],
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": true,
+  "debug.javascript.autoAttachFilter": "disabled",
+  "docker.explorerRefreshInterval": 3000,
+  "docker.composeFile": "docker-compose.debug.yaml",
+  "[dockercompose]": {
+    "editor.defaultFormatter": "ms-azuretools.vscode-docker"
+  },
+  "containers.environment": {
+    "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}"
+  },
+  "cursorpyright.analysis.extraPaths": [
+    "./app"
+  ]
+}

@@ -1,0 +1,290 @@
+# Define networks for better isolation
+networks:
+  acuron_network:
+    driver: bridge
+
+# Define volumes with proper permissions
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  qdrant_data:
+    driver: local
+  jaeger_data:
+    driver: local
+
+services:
+  # PostgresSQL Database
+  postgres:
+    image: postgres:18-alpine
+    container_name: acuron_postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"" ]
+      interval: ${POSTGRES_HEALTH_CHECK_INTERVAL:-10s}
+      timeout: ${POSTGRES_HEALTH_CHECK_TIMEOUT:-5s}
+      retries: ${POSTGRES_HEALTH_CHECK_RETRIES:-5}
+      start_period: ${POSTGRES_HEALTH_CHECK_START_PERIOD:-10s}
+    networks:
+      - acuron_network
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-512M}
+          cpus: ${POSTGRES_CPU_LIMIT:-0.5}
+        reservations:
+          memory: ${POSTGRES_MEMORY_RESERVATION:-256M}
+          cpus: ${POSTGRES_CPU_RESERVATION:-0.25}
+
+  redis:
+    image: redis:8-alpine
+    container_name: acuron_redis
+    restart: unless-stopped
+    command: [
+      "redis-server",
+      "--maxmemory", "${REDIS_MAX_MEMORY:-256mb}",
+      "--maxmemory-policy", "${REDIS_MAXMEMORY_POLICY:-allkeys-lru}",
+      "--requirepass", "${REDIS_PASSWORD}"
+    ]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping" ]
+      interval: ${REDIS_HEALTH_CHECK_INTERVAL:-10s}
+      timeout: ${REDIS_HEALTH_CHECK_TIMEOUT:-5s}
+      retries: ${REDIS_HEALTH_CHECK_RETRIES:-5}
+    networks:
+      - acuron_network
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${REDIS_MEMORY_LIMIT:-256M}
+          cpus: ${REDIS_CPU_LIMIT:-0.25}
+        reservations:
+          memory: ${REDIS_MEMORY_RESERVATION:-128M}
+          cpus: ${REDIS_CPU_RESERVATION:-0.1}
+
+  # Qdrant Vector Database
+  qdrant:
+    profiles: [monitoring]
+    image: qdrant/qdrant:latest
+    container_name: acuron_qdrant
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    environment:
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "http://localhost:6333/readyz" ]
+      interval: ${QDRANT_HEALTH_CHECK_INTERVAL:-30s}
+      timeout: ${QDRANT_HEALTH_CHECK_TIMEOUT:-10s}
+      retries: ${QDRANT_HEALTH_CHECK_RETRIES:-3}
+    networks:
+      - acuron_network
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${QDRANT_MEMORY_LIMIT:-1G}
+          cpus: ${QDRANT_CPU_LIMIT:-1.0}
+        reservations:
+          memory: ${QDRANT_MEMORY_RESERVATION:-512M}
+          cpus: ${QDRANT_CPU_RESERVATION:-0.5}
+
+  # FastAPI Application
+  app:
+    build:
+      context: .
+      target: final
+    container_name: acuron_api
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      # Core
+      - ENV=${ENV:-development}
+      - DEBUG=${DEBUG:-false}
+      - PYTHONPATH=/app
+      - ALLOW_SUPERADMIN_CREATION=${ALLOW_SUPERADMIN_CREATION:-false}
+      - SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-}
+      - SUPERADMIN_USERNAME=${SUPERADMIN_USERNAME:-}
+      - SUPERADMIN_PASSWORD=${SUPERADMIN_PASSWORD:-}
+
+      # Database
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=${REDIS_DB:-0}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/${REDIS_DB:-0}
+
+      # Qdrant
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=${QDRANT_HTTP_PORT:-6333}
+      - QDRANT_GRPC_PORT=${QDRANT_GRPC_PORT:-6334}
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+      - QDRANT_URL=http://qdrant:${QDRANT_HTTP_PORT:-6333}
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:-acuron_vectors}
+
+      # OpenTelemetry
+      - TRACING_OTLP_ENDPOINT=${TRACING_OTLP_ENDPOINT:-http://otel-collector:4318}
+      - TRACING_JAEGER_ENDPOINT=${TRACING_JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/__pycache__
+      - /app/.pytest_cache
+      - ./logs/app:/app/logs
+    working_dir: /app
+    user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
+    command: sh -c "chmod +x /app/app/core/security/check_and_start.sh && /app/app/core/security/check_and_start.sh"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: ${APP_HEALTH_CHECK_INTERVAL:-30s}
+      timeout: ${APP_HEALTH_CHECK_TIMEOUT:-10s}
+      retries: ${APP_HEALTH_CHECK_RETRIES:-3}
+      start_period: ${APP_HEALTH_CHECK_START_PERIOD:-10s}
+    networks:
+      - acuron_network
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${APP_MEMORY_LIMIT:-1G}
+          cpus: ${APP_CPU_LIMIT:-1.0}
+        reservations:
+          memory: ${APP_MEMORY_RESERVATION:-512M}
+          cpus: ${APP_CPU_RESERVATION:-0.5}
+
+  # OpenTelemetry Collector
+  otel-collector:
+    profiles: [monitoring]
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: acuron_otel_collector
+    restart: unless-stopped
+    user: "${USER_ID:-1000}:${GROUP_ID:-1000}"
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+      - ./logs/otel:/tmp/otel-collector-logs
+    ports:
+      - "4317:4317"   # OTLP gRPC receiver
+      - "4318:4318"   # OTLP HTTP receiver
+      - "13133:13133" # health_check extension
+      - "55679:55679" # zpages extension
+    environment:
+      - ENV=${ENV:-development}
+      - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-acuron-be}
+      - OTEL_SERVICE_VERSION=${OTEL_SERVICE_VERSION:-1.0.0}
+      - APP_HOST=${APP_HOST:-app}
+      - APP_PORT=${APP_PORT:-8000}
+    depends_on:
+      jaeger:
+        condition: service_started
+    networks:
+      - acuron_network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:13133/v1/status" ]
+      interval: ${OTEL_HEALTH_CHECK_INTERVAL:-30s}
+      timeout: ${OTEL_HEALTH_CHECK_TIMEOUT:-10s}
+      retries: ${OTEL_HEALTH_CHECK_RETRIES:-3}
+      start_period: ${OTEL_HEALTH_CHECK_START_PERIOD:-10s}
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${OTEL_MEMORY_LIMIT:-512M}
+          cpus: ${OTEL_CPU_LIMIT:-0.5}
+        reservations:
+          memory: ${OTEL_MEMORY_RESERVATION:-256M}
+          cpus: ${OTEL_CPU_RESERVATION:-0.25}
+
+  # Jaeger
+  jaeger:
+    profiles: [monitoring]
+    image: jaegertracing/all-in-one:latest
+    container_name: acuron_jaeger
+    restart: unless-stopped
+    user: "${USER_ID:-1000}:${GROUP_ID:-1000}"  # Match user with host permissions
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "14268:14268"  # Jaeger collector HTTP
+      - "14250:14250"  # Jaeger gRPC
+    environment:
+      - COLLECTOR_OTLP_ENABLED=${JAEGER_COLLECTOR_OTLP_ENABLED:-false}  # Disable OTLP in Jaeger as we have a dedicated collector
+      - SPAN_STORAGE_TYPE=${JAEGER_SPAN_STORAGE_TYPE:-badger}
+      - BADGER_EPHEMERAL=${JAEGER_BADGER_EPHEMERAL:-false}
+      - BADGER_DIRECTORY_VALUE=/badger/data
+      - BADGER_DIRECTORY_KEY=/badger/key
+    volumes:
+      - jaeger_data:/badger
+      - ./data/jaeger:/badger  # Local directory for persistence
+    networks:
+      - acuron_network
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "http://localhost:14269/" ]
+      interval: ${JAEGER_HEALTH_CHECK_INTERVAL:-30s}
+      timeout: ${JAEGER_HEALTH_CHECK_TIMEOUT:-10s}
+      retries: ${JAEGER_HEALTH_CHECK_RETRIES:-3}
+      start_period: ${JAEGER_HEALTH_CHECK_START_PERIOD:-10s}
+    logging:
+      driver: ${LOG_DRIVER:-json-file}
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    deploy:
+      resources:
+        limits:
+          memory: ${JAEGER_MEMORY_LIMIT:-512M}
+          cpus: ${JAEGER_CPU_LIMIT:-0.5}
+        reservations:
+          memory: ${JAEGER_MEMORY_RESERVATION:-256M}
+          cpus: ${JAEGER_CPU_RESERVATION:-0.25}
+

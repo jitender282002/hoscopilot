@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# Prevent IDE/editor files from being committed
+
+files_to_check=(
+    ".idea"
+    ".vscode"
+    ".DS_Store"
+    "*.swp"
+    "*.swo"
+    "*.iml"
+    "workspace.xml"
+)
+
+for pattern in "${files_to_check[@]}"; do
+    if git diff --cached --name-only | grep -q "$pattern"; then
+        echo "❌ Error: IDE/editor metadata detected in commit:"
+        git diff --cached --name-only | grep "$pattern"
+        echo ""
+        echo "Please remove these files and try again:"
+        echo "  git rm --cached $pattern"
+        exit 1
+    fi
+done
+
+exit 0

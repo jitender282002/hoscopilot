@@ -1,0 +1,1 @@
+"""Permissions Catalog use cases."""

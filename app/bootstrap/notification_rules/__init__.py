@@ -1,0 +1,1 @@
+"""Notification Rules module bootstrap."""

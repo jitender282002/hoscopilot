@@ -1,0 +1,20 @@
+You've Been Invited!
+
+Hello,
+
+You have been invited to join {{ organization_name }} on our platform.
+
+To get started, please click the link below to verify your invitation and set up your password:
+
+{{ invite_link }}
+
+Important: This invitation link will expire in 2 days.
+
+If you did not expect this invitation, you can safely ignore this email.
+
+Best regards,
+The Team
+
+---
+© 2024 Your Company. All rights reserved.
+

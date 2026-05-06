@@ -1,0 +1,52 @@
+# Production override for CI/CD deployments
+# Use with: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  app:
+    # Remove development-only volumes
+    volumes:
+      - ./logs/app:/app/logs
+    # Production user (no need for USER_ID/GROUP_ID)
+    user: "1000:1000"
+    # Production command without debug scripts
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+
+  postgres:
+    # Remove development port mapping in production
+    ports: []
+    # Production resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+
+  redis:
+    # Remove development port mapping in production
+    ports: []
+
+  qdrant:
+    # Remove development port mapping in production
+    ports: []
+
+  otel-collector:
+    # Remove development ports, keep only internal
+    ports:
+      - "4317:4317"   # OTLP gRPC receiver
+      - "4318:4318"   # OTLP HTTP receiver
+    # Production resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+
+  jaeger:
+    # Remove development port mapping in production
+    ports: []

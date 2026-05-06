@@ -1,0 +1,11 @@
+# Safety policy configuration
+ignore:
+# Example: Ignore specific vulnerabilities if needed
+# - 12345: Reason for ignoring
+security:
+  # Require full security scan
+  full-report: true
+  # Exit with error on vulnerabilities
+  exit-code: 1
+  # Ignore development dependencies
+  ignore-dev-dependencies: true

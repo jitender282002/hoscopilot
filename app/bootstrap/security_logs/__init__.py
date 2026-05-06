@@ -1,0 +1,1 @@
+"""Security Logs module bootstrap."""
